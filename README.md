@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/icon.png" width="160" alt="PullTimer icon">
+  <img src="AppIcon.iconset/icon_512x512@2x.png" width="160" alt="PullTimer icon">
 </p>
 
 <h1 align="center">PullTimer</h1>
