@@ -69,8 +69,11 @@ You must have macOS 13 or later.
 ### 2. Open PullTimer for the first time
 
 1. Open the **Applications** folder and double-click **PullTimer**.
-2. macOS shows the message *"Apple could not verify PullTimer is free of malware"*.
-3. Click **Done**. Do not click **Move to Trash**.
+2. macOS shows the message *"Apple could not verify PullTimer is free of malware"*. The message has two buttons: **Done** and **Move to Trash**.
+3. Click **Done**.
+
+> [!WARNING]
+> **Do not click Move to Trash.** This button deletes PullTimer. If you clicked it by mistake, do the steps in part 1 again.
 
 ### 3. Allow PullTimer in System Settings
 
