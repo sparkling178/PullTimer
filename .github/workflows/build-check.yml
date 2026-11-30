@@ -1,0 +1,16 @@
+# Compiles PullTimer on every push and pull request, so a change that doesn't build
+# is caught before anyone tags a release. Nothing is signed or published here.
+name: Build check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: bash build.sh --no-install

@@ -1,0 +1,143 @@
+# Builds, signs and publishes a PullTimer release when a version tag is pushed:
+#   git tag v1.2 && git push origin v1.2        (or: GitHub → Releases → Draft a new release → new tag v1.2)
+#
+# Publishes three files on the release page:
+#   PullTimer-<version>.dmg   first-time install (drag to Applications)
+#   PullTimer-<version>.zip   the update package Sparkle downloads (signed with the update key)
+#   appcast.xml               the "latest version" feed installed copies check
+#
+# Needs repository secrets SIGNING_CERT_P12, SIGNING_CERT_PASSWORD and SPARKLE_PRIVATE_KEY
+# (created by scripts/setup_keys.sh) and the matching public key in Info.plist (SUPublicEDKey).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write   # needed to create the release
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history, for the release notes
+
+      - name: Check setup
+        env:
+          SIGNING_CERT_P12: ${{ secrets.SIGNING_CERT_P12 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          ok=1
+          for v in SIGNING_CERT_P12 SIGNING_CERT_PASSWORD SPARKLE_PRIVATE_KEY; do
+            if [[ -z "${!v}" ]]; then echo "::error::Repository secret $v is missing (run scripts/setup_keys.sh)"; ok=0; fi
+          done
+          key="$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' Info.plist)"
+          if [[ "$key" == REPLACE* || ${#key} -lt 40 ]]; then
+            echo "::error::SUPublicEDKey in Info.plist is not set to the public key from setup_keys.sh"; ok=0
+          fi
+          if [[ ! "${GITHUB_REF_NAME#v}" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::Tag must look like v1.2 or v1.2.3 (got $GITHUB_REF_NAME)"; ok=0
+          fi
+          [[ $ok == 1 ]]
+
+      - name: Import signing certificate
+        env:
+          SIGNING_CERT_P12: ${{ secrets.SIGNING_CERT_P12 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          echo "$SIGNING_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$SIGNING_CERT_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          # Self-signed, so not "trusted" by macOS policy — codesign can still sign with it by hash.
+          IDENTITY="$(security find-identity -p codesigning "$KEYCHAIN" | awk '/PullTimer Signing/ {print $2; exit}')"
+          if [[ -z "$IDENTITY" ]]; then
+            security find-identity -p codesigning "$KEYCHAIN"
+            echo "::error::'PullTimer Signing' identity not found in the imported certificate"; exit 1
+          fi
+          echo "PULLTIMER_SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          echo "SIGNING_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+
+      - name: Build app
+        run: |
+          export PULLTIMER_VERSION="${GITHUB_REF_NAME#v}"
+          bash build.sh --no-install
+          codesign -dv --verbose=2 build/PullTimer.app 2>&1 | grep -E "^(Identifier|Authority)=" || true
+
+      - name: Package DMG and update zip
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          bash make_dmg.sh
+          mv build/PullTimer.dmg "build/PullTimer-$VERSION.dmg"
+          ditto -c -k --sequesterRsrc --keepParent build/PullTimer.app "build/PullTimer-$VERSION.zip"
+
+      - name: Sign update and write appcast
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          ZIP="build/PullTimer-$VERSION.zip"
+          BUILD_NUMBER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' build/PullTimer.app/Contents/Info.plist)"
+          SPARKLE_BIN="$(ls -d vendor/Sparkle-*/bin | head -n 1)"
+          # Prints: sparkle:edSignature="…" length="…"
+          SIGNATURE_ATTRS="$(printf '%s' "$SPARKLE_PRIVATE_KEY" | "$SPARKLE_BIN/sign_update" --ed-key-file - "$ZIP")"
+          if [[ "$SIGNATURE_ATTRS" != *edSignature* ]]; then echo "::error::Signing the update failed"; exit 1; fi
+
+          # Release notes: commit subjects since the previous tag (HTML-escaped).
+          PREV_TAG="$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^" 2>/dev/null || true)"
+          RANGE="${PREV_TAG:+$PREV_TAG..}$GITHUB_REF_NAME"
+          NOTES="$(git log --no-merges --pretty=format:'%s' "$RANGE" \
+                   | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's#^#<li>#' -e 's#$#</li>#')"
+          [[ -n "$NOTES" ]] || NOTES="<li>Maintenance release</li>"
+
+          BASE="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          cat > build/appcast.xml <<EOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+            <channel>
+              <title>PullTimer</title>
+              <link>https://github.com/$GITHUB_REPOSITORY</link>
+              <item>
+                <title>PullTimer $VERSION</title>
+                <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
+                <sparkle:version>$BUILD_NUMBER</sparkle:version>
+                <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
+                <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+                <sparkle:fullReleaseNotesLink>https://github.com/$GITHUB_REPOSITORY/releases</sparkle:fullReleaseNotesLink>
+                <description><![CDATA[<h3>What's new in PullTimer $VERSION</h3><ul>$NOTES</ul>]]></description>
+                <enclosure url="$BASE/PullTimer-$VERSION.zip" type="application/octet-stream" $SIGNATURE_ATTRS />
+              </item>
+            </channel>
+          </rss>
+          EOF
+          cat build/appcast.xml
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          FILES=("build/PullTimer-$VERSION.dmg" "build/PullTimer-$VERSION.zip" build/appcast.xml)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # Release was created on github.com (Releases → Draft a new release): attach the files to it.
+            gh release upload "$GITHUB_REF_NAME" "${FILES[@]}" --clobber
+            gh release edit "$GITHUB_REF_NAME" --latest
+          else
+            gh release create "$GITHUB_REF_NAME" "${FILES[@]}" \
+              --title "PullTimer $VERSION" --generate-notes --latest
+          fi
+
+      - name: Clean up keychain
+        if: always()
+        run: |
+          [[ -n "${SIGNING_KEYCHAIN:-}" ]] && security delete-keychain "$SIGNING_KEYCHAIN" || true

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.sparkling178.pulltimer</string>
+	<key>CFBundleName</key>
+	<string>PullTimer</string>
+	<key>CFBundleDisplayName</key>
+	<string>PullTimer</string>
+	<key>CFBundleExecutable</key>
+	<string>PullTimer</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundleVersion</key>
+	<string>10000</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSRemindersUsageDescription</key>
+	<string>PullTimer saves a copy of each timer to Reminders.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>PullTimer saves a copy of each timer to Reminders, and removes it if you cancel the timer.</string>
+	<key>SUFeedURL</key>
+	<string>https://github.com/sparkling178/PullTimer/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>SV8RsX4LnEAjpu8Ttc0XX+kD3vCfmBiJPdUWiyUZ4L8=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUAutomaticallyUpdate</key>
+	<false/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>43200</integer>
+</dict>
+</plist>
