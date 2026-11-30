@@ -59,15 +59,33 @@ If Reduce Motion is on in your Mac settings, PullTimer does not show the animati
 
 You must have macOS 13 or later.
 
-1. Download the `.dmg` file from the [latest release](../../releases/latest).
-2. Open the file and drag **PullTimer** to **Applications**.
-3. Open PullTimer. macOS blocks it the first time.
-4. Click **Done**.
-5. Open **System Settings → Privacy & Security**.
-6. Click **Open Anyway** next to PullTimer.
-7. Open PullTimer again.
+### 1. Copy the app to Applications
 
-You do these steps one time only.
+1. Go to the [latest release](../../releases/latest).
+2. Under **Assets**, click `PullTimer-x.x.dmg` to download it.
+3. Open the downloaded `.dmg` file. A window opens.
+4. In the window, drag the **PullTimer** icon onto the **Applications** folder icon.
+
+### 2. Open PullTimer for the first time
+
+1. Open the **Applications** folder and double-click **PullTimer**.
+2. macOS shows the message *"Apple could not verify PullTimer is free of malware"*.
+3. Click **Done**. Do not click **Move to Trash**.
+
+### 3. Allow PullTimer in System Settings
+
+1. Open **System Settings**.
+2. Click **Privacy & Security**.
+3. Scroll down to the **Security** section.
+4. Find the message about PullTimer. Click **Open Anyway**.
+5. Type your Mac password or use Touch ID.
+6. If macOS asks again, click **Open Anyway**.
+
+A dot shows in the menu bar. PullTimer is now ready.
+
+You do these steps one time only. Updates do not need these steps.
+
+> **Note:** The first time you save a timer, macOS asks if PullTimer can use Reminders. Click **Allow**.
 
 ## Updates
 
